@@ -13,6 +13,7 @@ from transcripts.sources import (
     parse_subslikescript_search,
     verify_show_match,
 )
+from transcripts.sources.springfield import _slugify_show_for_springfield
 from transcripts.tmdb import _parse_tmdb_show_search
 
 FIX = Path(__file__).parent / "fixtures"
@@ -132,6 +133,17 @@ def test_parse_springfield_index():
     assert any(s == 5 and n == 15 and "stress" in t.lower() for s, n, t, _ in eps)
 
 
+def test_parse_springfield_index_keeps_hyphens_in_titles():
+    """Regression (What's New, Scooby-Doo? 2002): the title parser split on the
+    first hyphen, turning "A Scooby-Doo Valentine" into "Doo Valentine"."""
+    html = (
+        '<a href="/view_episode_scripts.php?tv-show=x&episode=s03e03">3. A Scooby-Doo Valentine</a>'
+        '<a href="/view_episode_scripts.php?tv-show=x&episode=s01e02">s01e02 - 3-D Struction</a>'
+    )
+    titles = [t for _, _, t, _ in parse_springfield_index(html, base_url="https://sf/")]
+    assert titles == ["A Scooby-Doo Valentine", "3-D Struction"]
+
+
 def test_parse_springfield_episode():
     html = (FIX / "springfield_episode.html").read_text()
     text = parse_springfield_episode(html)
@@ -210,6 +222,12 @@ def test_springfield_probes_year_suffixed_slug(monkeypatch):
     show_ref = src.find_show("The Office", year=2005, tmdb_id=2316, expected_episodes=expected)
     assert show_ref is not None
     assert "tv-show=the-office-2005" in show_ref.url
+
+
+def test_springfield_slug_elides_apostrophes():
+    """Regression (What's New, Scooby-Doo? 2002): Springfield's slug is
+    whats-new-scooby-doo-2002, not what-s-new-scooby-doo-2002."""
+    assert _slugify_show_for_springfield("What's New, Scooby-Doo?") == "whats-new-scooby-doo"
 
 
 def test_springfield_skips_year_slug_when_year_unknown(monkeypatch):

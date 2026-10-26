@@ -25,12 +25,15 @@ from transcripts.sources._base import ShowRef, _polite_get, verify_show_match
 logger = logging.getLogger(__name__)
 
 _EPISODE_HREF_RE = re.compile(r"view_episode_scripts\.php\?tv-show=([^&]+)&episode=s(\d+)e(\d+)")
-_TITLE_AFTER_DASH_RE = re.compile(r"-\s*(.+)$")
+# Anchor text is "s01e01 - Title" (older pages) or "1. Title" (current). Strip
+# only that prefix; titles themselves can contain hyphens ("A Scooby-Doo Valentine").
+_TITLE_PREFIX_RE = re.compile(r"^(?:s\d+e\d+\s*-\s*|\d+\.\s*)", re.IGNORECASE)
 
 
 def _slugify_show_for_springfield(name: str) -> str:
     s = name.lower()
     s = re.sub(r"\([^)]*\)", "", s)  # drop "(US)" etc
+    s = re.sub(r"['’]", "", s)  # Springfield elides apostrophes: whats-new-scooby-doo
     s = re.sub(r"[^a-z0-9]+", "-", s)
     s = re.sub(r"-+", "-", s).strip("-")
     return s
@@ -46,9 +49,7 @@ def parse_springfield_index(html: str, base_url: str) -> list[tuple[int, int, st
         if not m:
             continue
         season, number = int(m.group(2)), int(m.group(3))
-        text = a.get_text(strip=True)
-        title_m = _TITLE_AFTER_DASH_RE.search(text)
-        title = title_m.group(1).strip() if title_m else text
+        title = _TITLE_PREFIX_RE.sub("", a.get_text(strip=True), count=1).strip()
         url = urllib.parse.urljoin(base_url, href)
         key = (season, number)
         if key in seen:
